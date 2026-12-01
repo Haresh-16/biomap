@@ -1,0 +1,19 @@
+# Java
+api/target/
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/.env.production
+frontend/.env.local
+# Terraform
+infra/terraform/.terraform/
+infra/terraform/*.tfstate*
+infra/terraform/terraform.tfvars
+# Misc
+.DS_Store
+.env

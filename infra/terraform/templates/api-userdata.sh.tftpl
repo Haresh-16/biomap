@@ -1,0 +1,50 @@
+#!/bin/bash
+# Amazon Linux 2023: run the BioMap API container under systemd.
+set -euxo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+mkdir -p /opt/biomap
+
+# Render the container env file from SSM Parameter Store on every (re)start.
+cat > /opt/biomap/render-env.sh <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+aws ssm get-parameters-by-path --region "${region}" --path "/${project}/api/" --with-decryption \
+  --query 'Parameters[].[Name,Value]' --output text \
+  | while IFS=$'\t' read -r name value; do
+      value="$(echo "$value" | sed 's/^ *$//')"
+      echo "$${name##*/}=$value"
+    done > /opt/biomap/api.env.tmp
+chmod 600 /opt/biomap/api.env.tmp
+mv /opt/biomap/api.env.tmp /opt/biomap/api.env
+SCRIPT
+chmod 700 /opt/biomap/render-env.sh
+
+cat > /etc/systemd/system/biomap-api.service <<'UNIT'
+[Unit]
+Description=BioMap API
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Restart=always
+RestartSec=15
+ExecStartPre=/opt/biomap/render-env.sh
+ExecStartPre=-/usr/bin/docker rm -f biomap-api
+ExecStartPre=-/usr/bin/docker pull ${image}
+ExecStart=/usr/bin/docker run --name biomap-api --env-file /opt/biomap/api.env -p 8080:8080 --memory=1400m ${image}
+ExecStop=/usr/bin/docker stop -t 30 biomap-api
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+# Small swap file: headroom for the JVM on a 2 GB instance.
+if [ ! -f /swapfile ]; then
+  fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+systemctl daemon-reload
+systemctl enable --now biomap-api

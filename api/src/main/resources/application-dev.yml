@@ -1,0 +1,19 @@
+# Local development: self-issued JWTs, fake billing, MinIO + ElasticMQ from docker-compose.
+app:
+  auth:
+    mode: dev
+  billing:
+    provider: dev
+  aws:
+    s3-endpoint: ${AWS_S3_ENDPOINT:http://localhost:9000}
+    sqs-endpoint: ${AWS_SQS_ENDPOINT:http://localhost:9324}
+    public-s3-endpoint: ${AWS_PUBLIC_S3_ENDPOINT:http://localhost:9000}
+    path-style: true
+  queue:
+    url: ${JOB_QUEUE_URL:http://localhost:9324/000000000000/biomap-jobs}
+  worker:
+    internal-token: ${INTERNAL_TOKEN:dev-internal-token}
+
+logging:
+  level:
+    com.biomap: DEBUG

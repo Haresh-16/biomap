@@ -1,0 +1,65 @@
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+  shutdown: graceful
+
+spring:
+  application:
+    name: biomap-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/biomap}
+    username: ${DB_USER:biomap}
+    password: ${DB_PASSWORD:biomap}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}   # small: free-tier RDS micro has few connections
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none   # Flyway owns the schema (db/migration)
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      enabled: false   # images go straight to S3 via presigned URLs, never through the API
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+app:
+  cors-origins: ${CORS_ORIGINS:http://localhost:5173}
+  auth:
+    mode: ${AUTH_MODE:cognito}                 # cognito | dev
+    issuer-uri: ${COGNITO_ISSUER_URI:}         # https://cognito-idp.<region>.amazonaws.com/<poolId>
+    client-id: ${COGNITO_CLIENT_ID:}
+    userinfo-uri: ${COGNITO_USERINFO_URI:}     # https://<domain>.auth.<region>.amazoncognito.com/oauth2/userInfo
+    dev-secret: ${DEV_JWT_SECRET:change-me-dev-secret-at-least-32-bytes-long!!}
+  aws:
+    region: ${AWS_REGION:ap-south-1}
+    s3-endpoint: ${AWS_S3_ENDPOINT:}           # set for MinIO locally
+    sqs-endpoint: ${AWS_SQS_ENDPOINT:}         # set for ElasticMQ locally
+    public-s3-endpoint: ${AWS_PUBLIC_S3_ENDPOINT:}  # host the browser uses for presigned URLs (local only)
+    path-style: ${AWS_S3_PATH_STYLE:false}
+  storage:
+    bucket: ${DATA_BUCKET:biomap-data}
+    presign-minutes: ${PRESIGN_MINUTES:60}
+  queue:
+    url: ${JOB_QUEUE_URL:}
+  worker:
+    instance-id: ${WORKER_INSTANCE_ID:}        # if set, API starts the stopped worker EC2 when a job is queued
+    internal-token: ${INTERNAL_TOKEN:change-me-internal-token}
+  billing:
+    provider: ${BILLING_PROVIDER:razorpay}     # razorpay | dev
+    razorpay:
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+      plan-id-pro: ${RAZORPAY_PLAN_ID_PRO:}

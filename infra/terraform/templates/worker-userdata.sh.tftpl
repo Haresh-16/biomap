@@ -1,0 +1,103 @@
+#!/bin/bash
+# Amazon Linux 2023: NodeODM + BioMap worker, plus an idle timer that stops this instance.
+set -euxo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+mkdir -p /opt/biomap /var/lib/biomap/state /var/lib/biomap/work /var/lib/biomap/nodeodm
+chown -R 1000:1000 /var/lib/biomap/state /var/lib/biomap/work
+docker network inspect biomap >/dev/null 2>&1 || docker network create biomap
+
+# ODM memory need grows with image count; swap lets bigger jobs finish (slowly) instead of being killed.
+if [ ! -f /swapfile ]; then
+  fallocate -l 8G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+cat > /opt/biomap/render-env.sh <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+aws ssm get-parameters-by-path --region "${region}" --path "/${project}/worker/" --with-decryption \
+  --query 'Parameters[].[Name,Value]' --output text \
+  | while IFS=$'\t' read -r name value; do echo "$${name##*/}=$value"; done > /opt/biomap/worker.env.tmp
+chmod 600 /opt/biomap/worker.env.tmp
+mv /opt/biomap/worker.env.tmp /opt/biomap/worker.env
+SCRIPT
+chmod 700 /opt/biomap/render-env.sh
+
+cat > /etc/systemd/system/nodeodm.service <<'UNIT'
+[Unit]
+Description=NodeODM processing node
+After=docker.service
+Requires=docker.service
+
+[Service]
+Restart=always
+RestartSec=10
+ExecStartPre=-/usr/bin/docker rm -f nodeodm
+ExecStartPre=-/usr/bin/docker pull opendronemap/nodeodm:latest
+ExecStart=/usr/bin/docker run --name nodeodm --network biomap -v /var/lib/biomap/nodeodm:/var/www/data opendronemap/nodeodm:latest --cleanup_tasks_after 120
+ExecStop=/usr/bin/docker stop nodeodm
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+cat > /etc/systemd/system/biomap-worker.service <<'UNIT'
+[Unit]
+Description=BioMap photogrammetry worker
+After=nodeodm.service
+Requires=nodeodm.service
+
+[Service]
+Restart=always
+RestartSec=15
+ExecStartPre=/opt/biomap/render-env.sh
+ExecStartPre=-/usr/bin/docker rm -f biomap-worker
+ExecStartPre=-/usr/bin/docker pull ${image}
+ExecStart=/usr/bin/docker run --name biomap-worker --network biomap --env-file /opt/biomap/worker.env -v /var/lib/biomap/state:/state -v /var/lib/biomap/work:/work ${image}
+ExecStop=/usr/bin/docker stop -t 60 biomap-worker
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+# Idle shutdown: stop the instance when no job has run for ${idle_minutes} min and the queue is empty.
+cat > /opt/biomap/idle-check.sh <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+STATE=/var/lib/biomap/state
+[ -f "$STATE/busy" ] && exit 0
+[ -f "$STATE/last_job_end" ] || exit 0
+age=$(( $(date +%s) - $(stat -c %Y "$STATE/last_job_end") ))
+[ "$age" -lt $(( ${idle_minutes} * 60 )) ] && exit 0
+read -r waiting inflight < <(aws sqs get-queue-attributes --region "${region}" --queue-url "${queue_url}" \
+  --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible \
+  --query '[Attributes.ApproximateNumberOfMessages,Attributes.ApproximateNumberOfMessagesNotVisible]' --output text)
+[ $(( waiting + inflight )) -gt 0 ] && exit 0
+logger -t biomap "idle for $age s with an empty queue: stopping instance"
+systemctl stop biomap-worker || true
+shutdown -h now
+SCRIPT
+chmod 755 /opt/biomap/idle-check.sh
+
+cat > /etc/systemd/system/biomap-idle.service <<'UNIT'
+[Unit]
+Description=Stop the worker instance when idle
+[Service]
+Type=oneshot
+ExecStart=/opt/biomap/idle-check.sh
+UNIT
+
+cat > /etc/systemd/system/biomap-idle.timer <<'UNIT'
+[Unit]
+Description=Check for worker idleness every 5 minutes
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now nodeodm biomap-worker biomap-idle.timer

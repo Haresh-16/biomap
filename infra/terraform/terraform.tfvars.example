@@ -1,0 +1,10 @@
+# cp terraform.tfvars.example terraform.tfvars   (terraform.tfvars is git-ignored)
+alert_email  = "you@example.com"
+api_image    = "ghcr.io/haresh-16/biomap-api:latest"
+worker_image = "ghcr.io/haresh-16/biomap-worker:latest"
+
+# From the Razorpay dashboard (use test-mode keys first). Leave blank to deploy without billing.
+razorpay_key_id         = ""
+razorpay_key_secret     = ""
+razorpay_webhook_secret = ""
+razorpay_plan_id_pro    = ""

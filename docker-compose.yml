@@ -1,0 +1,85 @@
+# Full local stack. `docker compose up --build`, then `cd frontend && npm install && npm run dev`.
+# NodeODM wants RAM: give Docker Desktop at least 8 GB and start with ~20-40 images.
+name: biomap
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: biomap
+      POSTGRES_USER: biomap
+      POSTGRES_PASSWORD: biomap
+    ports: ["5432:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U biomap"]
+      interval: 5s
+      retries: 20
+
+  minio:                       # S3 stand-in
+    image: minio/minio:latest
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: biomap
+      MINIO_ROOT_PASSWORD: biomap-secret
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [minio:/data]
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on: [minio]
+    entrypoint: >
+      sh -c "until mc alias set local http://minio:9000 biomap biomap-secret; do sleep 1; done;
+             mc mb --ignore-existing local/biomap-data"
+
+  sqs:                         # SQS stand-in
+    image: softwaremill/elasticmq-native:latest
+    ports: ["9324:9324"]
+    volumes: ["./infra/local/elasticmq.conf:/opt/elasticmq.conf:ro"]
+
+  nodeodm:                     # OpenDroneMap processing node
+    image: opendronemap/nodeodm:latest
+    ports: ["3000:3000"]
+    volumes: [nodeodm:/var/www/data]
+
+  api:
+    build: ./api
+    depends_on:
+      db: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+      sqs: { condition: service_started }
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://db:5432/biomap
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: biomap
+      AWS_SECRET_ACCESS_KEY: biomap-secret
+      AWS_S3_ENDPOINT: http://minio:9000
+      AWS_PUBLIC_S3_ENDPOINT: http://localhost:9000   # presigned URLs are opened by your browser
+      AWS_SQS_ENDPOINT: http://sqs:9324
+      JOB_QUEUE_URL: http://sqs:9324/000000000000/biomap-jobs
+      DATA_BUCKET: biomap-data
+      CORS_ORIGINS: http://localhost:5173
+      INTERNAL_TOKEN: dev-internal-token
+    ports: ["8080:8080"]
+
+  worker:
+    build: ./worker
+    depends_on: [api, nodeodm]
+    environment:
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: biomap
+      AWS_SECRET_ACCESS_KEY: biomap-secret
+      AWS_S3_ENDPOINT: http://minio:9000
+      AWS_SQS_ENDPOINT: http://sqs:9324
+      JOB_QUEUE_URL: http://sqs:9324/000000000000/biomap-jobs
+      NODEODM_URL: http://nodeodm:3000
+      API_URL: http://api:8080
+      INTERNAL_TOKEN: dev-internal-token
+    volumes: [work:/work]
+
+volumes:
+  db: {}
+  minio: {}
+  nodeodm: {}
+  work: {}

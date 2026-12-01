@@ -1,0 +1,7 @@
+pyodm==1.5.11
+boto3>=1.35,<2
+rasterio>=1.4,<2
+rio-cogeo>=7.0,<8
+morecantile>=6,<8
+requests>=2.32,<3
+trimesh>=4.5
