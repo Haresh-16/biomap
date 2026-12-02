@@ -2,6 +2,7 @@
 # Pull the latest images and restart containers via SSM Run Command (no SSH needed).
 # Usage: infra/scripts/restart-services.sh [api|worker|all]
 set -euo pipefail
+source "$(dirname "$0")/_aws-credentials.sh"
 TF="$(cd "$(dirname "$0")/../terraform" && pwd)"
 target="${1:-all}"
 run() {

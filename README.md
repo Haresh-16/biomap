@@ -50,8 +50,10 @@ cd frontend && npm run build
    ```bash
    cd infra/terraform
    cp terraform.tfvars.example terraform.tfvars   # fill in email, image names, Razorpay values
-   terraform init && terraform apply
+   terraform init
+   terraform apply                                # asks for an AWS access key ID and secret
    ```
+   Terraform asks for AWS keys on every run and ignores your AWS CLI profile. Use an IAM user's access key (IAM > Users > Security credentials > Create access key). To skip the prompts for one shell session, set `TF_VAR_aws_access_key_id` and `TF_VAR_aws_secret_access_key`. The scripts in `infra/scripts` ask the same way.
 4. **Frontend.** `infra/scripts/deploy-frontend.sh` builds with the Cognito settings from Terraform and publishes to S3 + CloudFront.
 5. **Webhook.** In Razorpay, add a webhook to the `razorpay_webhook_url` output for `subscription.activated`, `subscription.charged`, `subscription.cancelled`, `subscription.halted`, `subscription.completed`, using the same secret as `razorpay_webhook_secret`.
 6. Open the `app_url` output.

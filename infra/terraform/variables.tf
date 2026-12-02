@@ -1,3 +1,25 @@
+# ---- AWS credentials: prompted for at plan/apply/destroy. Not saved in state or any file.
+# Skip the prompts by setting TF_VAR_aws_access_key_id and TF_VAR_aws_secret_access_key in your shell.
+# Never put these in terraform.tfvars.
+variable "aws_access_key_id" {
+  description = "AWS access key ID (starts with AKIA, or ASIA for temporary keys)"
+  type        = string
+  sensitive   = true
+}
+
+variable "aws_secret_access_key" {
+  description = "AWS secret access key"
+  type        = string
+  sensitive   = true
+}
+
+variable "aws_session_token" {
+  description = "Only for temporary (ASIA...) keys. Leave empty for a normal IAM user key."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 variable "project" {
   type    = string
   default = "biomap"
