@@ -27,6 +27,16 @@ resource "aws_security_group" "api" {
     prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront.id]
   }
 
+  # All rules live inline here. Never add aws_vpc_security_group_ingress_rule for this group:
+  # inline rules are authoritative and Terraform would delete the separate one on the next apply.
+  ingress {
+    description     = "Worker status callbacks"
+    from_port       = 8080
+    to_port         = 8080
+    protocol        = "tcp"
+    security_groups = [aws_security_group.worker.id]
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
@@ -48,13 +58,14 @@ resource "aws_security_group" "worker" {
   }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "api_from_worker" {
-  security_group_id            = aws_security_group.api.id
-  referenced_security_group_id = aws_security_group.worker.id
-  from_port                    = 8080
-  to_port                      = 8080
-  ip_protocol                  = "tcp"
-  description                  = "Worker status callbacks"
+# This rule used to be a separate aws_vpc_security_group_ingress_rule. Mixed with the group's inline
+# rules, each apply deleted it again. It is now inline in aws_security_group.api; this block drops the
+# old resource from state without touching AWS, so no duplicate or revoke happens.
+removed {
+  from = aws_vpc_security_group_ingress_rule.api_from_worker
+  lifecycle {
+    destroy = false
+  }
 }
 
 resource "aws_security_group" "db" {
