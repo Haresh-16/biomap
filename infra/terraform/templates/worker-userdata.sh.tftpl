@@ -68,8 +68,9 @@ cat > /opt/biomap/idle-check.sh <<'SCRIPT'
 set -euo pipefail
 STATE=/var/lib/biomap/state
 [ -f "$STATE/busy" ] && exit 0
-[ -f "$STATE/last_job_end" ] || exit 0
-age=$(( $(date +%s) - $(stat -c %Y "$STATE/last_job_end") ))
+# Idle since the last job ended; if the worker never got that far (e.g. it keeps crashing), since boot.
+if [ -f "$STATE/last_job_end" ]; then ref=$(stat -c %Y "$STATE/last_job_end"); else ref=$(( $(date +%s) - $(cut -d. -f1 /proc/uptime) )); fi
+age=$(( $(date +%s) - ref ))
 [ "$age" -lt $(( ${idle_minutes} * 60 )) ] && exit 0
 read -r waiting inflight < <(aws sqs get-queue-attributes --region "${region}" --queue-url "${queue_url}" \
   --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible \
