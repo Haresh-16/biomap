@@ -26,6 +26,11 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -r worker/requirements-dev.txt
       - run: cd worker && pytest -q
+      # Import everything inside the real image: catches missing system libraries the tests can't see.
+      - name: Container smoke test
+        run: |
+          docker build -t biomap-worker-test worker
+          docker run --rm biomap-worker-test python -c "import rasterio, rio_cogeo, pyodm, biomap_worker.main; print('worker image OK, GDAL', rasterio.__gdal_version__)"
 
   frontend:
     runs-on: ubuntu-latest
