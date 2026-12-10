@@ -93,8 +93,12 @@ variable "razorpay_plan_id_pro" {
 }
 
 variable "alert_email" {
-  description = "Gets an email when monthly spend is forecast to pass budget_usd."
+  description = "Gets an email when monthly spend passes 50% and 100% of budget_usd."
   type        = string
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.alert_email)) && !endswith(lower(var.alert_email), "@example.com")
+    error_message = "Set alert_email in terraform.tfvars to your real address (budget alerts go there)."
+  }
 }
 
 variable "budget_usd" {

@@ -77,6 +77,10 @@ AWS accounts created on or after 15 July 2025 get the Free plan: credits (USD 10
 
 **Capacity on free tier:** OpenDroneMap needs roughly 4 GB RAM for 40 images and 16 GB for 250. With 8 GB plus swap, plan caps are 40 images (FREE) and 100 (PRO). To go bigger, raise `worker_instance_type` and the caps in `api/.../billing/Plan.java`, or point `NODEODM_URL` at a larger NodeODM-compatible node.
 
+## Cost alerts
+
+Terraform creates a `biomap-monthly` budget that emails `alert_email` at 50% and 100% of `budget_usd`, counting usage before credits. `terraform destroy` deletes it, so also keep an account-wide budget made in the console (Billing and Cost Management > Budgets > Create budget > Monthly cost budget, with credits excluded). AWS refreshes budget data up to three times a day, so alerts can arrive hours after the threshold is crossed. They come from AWS Budgets and need no confirmation; check spam the first time.
+
 ## Configuration
 
 API environment variables are listed in `api/src/main/resources/application.yml`; in AWS they live in SSM Parameter Store under `/biomap/api/` (secrets as SecureString) and are loaded each time the service starts. The worker reads `/biomap/worker/`.
